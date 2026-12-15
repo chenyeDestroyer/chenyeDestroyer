@@ -1,19 +1,52 @@
 ## Agent 项目
 
-### [FinOps Agent Harness](https://github.com/chenyeDestroyer/finops-agent-harness) · Kubernetes 云成本异常调查
+### [FinOps Agent Harness](https://github.com/chenyeDestroyer/finops-agent-harness)｜Kubernetes 云成本异常调查 Agent
 
-一次扩容让账单多了 35 美元，当天却查不到批件。我让 Agent 顺着变更记录和归档索引找审批原件，再由程序核对金额、阈值和证据引用，交给人做最终判断。用 MiniMax-M3 跑 **75 张合成工单**时，加入对账后，严格通过从 40 单升到 54 单，错误确认也从 3 次增到 11 次。于是我调整了提交顺序，要求先列证据再下结论，并把数值比较交给程序。**同题复测通过 68/75，错误确认降回 3 次**。[评测方法与失败复盘](https://github.com/chenyeDestroyer/finops-agent-harness/blob/main/learning_eval/finops/README.md)
+**技术栈**　Python、FastAPI、LangChain、SQLite、Kubernetes、OpenCost、Prometheus
 
-### [Muelsyse Pet](https://github.com/chenyeDestroyer/muelsyse-pet) · 多 Agent 学习桌宠
+针对 Kubernetes 集群中账单、资源指标、部署变更和审批记录分散在不同系统的问题，开发事件驱动的成本异常调查 Agent，支持异常检测、跨系统取证、人工审批及处置后的费用复查。
 
-我想让桌宠接得住这样的追问：“用刚才第二份资料，给我出几道上周做错的题。”主 Agent 负责拆分任务和安排依赖，专业 Agent 分工检索、出题和批改。为了避免重新搜索后顺序变化，系统先从上一轮回复解析“第二份”，再回到当前资料库核对编号。对于没有明确编号的请求，我做了一个离线 **RSI Harness**，根据排错记录调整标题、标签等字段的权重。16 道合成题中，8 道用于搜索策略，另 8 道的首位命中从 **3/8 提高到 5/8**。会让旧题退步的候选即使总分更高，也会被拒绝。[资料定位源码](https://github.com/chenyeDestroyer/muelsyse-pet/blob/main/agent_core/material_catalog.py) · [RSI 实验与反例](https://github.com/chenyeDestroyer/muelsyse-pet/blob/main/learning_eval/CATALOG_RSI.md)
+- **异常检测与自主取证**　基于 Kubernetes Watch 记录部署变更，按账期对比 OpenCost 分摊费用，合并持续告警并生成工单。ReAct 单 Agent 根据工具返回的变更号、归档日期等线索，调整查询范围并回查审批原件。
+- **上下文管理与中断恢复**　分层保存已核实的事实和近期工具回执，按证据编号回读原文。通过 SQLite 检查点和任务租约支持中断接管，提交调查结论时校验引用来源及账单金额。
+- **评测与策略优化**　构建覆盖 13 类场景的 75 张合成工单，联合核验分类、关键证据、金额及审批后的交接记录。使用 MiniMax-M3 首测，基线通过 40 单，增加对账后通过 54 单，但错误确认由 3 次增至 11 次。调整证据提交顺序并由程序执行阈值比较后，**同题复测通过 68/75，错误确认降至 3 次**。
 
-### [MediaHarness](https://github.com/chenyeDestroyer/MediaHarness) · 多模态创作与任务调度
+[调查流程](https://github.com/chenyeDestroyer/finops-agent-harness/blob/main/companion_harness/finops/research_runtime.py) · [工单案例](https://github.com/chenyeDestroyer/finops-agent-harness/blob/main/docs/cases.md) · [评测方法与结果](https://github.com/chenyeDestroyer/finops-agent-harness/blob/main/learning_eval/finops/README.md)
 
-在这个音视频工作台里，Agent 可以挑选素材、安排镜头和旁白，耗时的生成与训练交给后台执行。为了避免模型等不到回执时重复提交，我在工具层按会话、轮次和调用编号复用写入结果，参数变化时拒绝重放。后台用 SQLite 持久化队列，分别调度 CPU 和 GPU 任务。一次本机故障注入测试中，**100 个模拟任务里 98 个完成、2 个按计划取消**。其中 10 个首次执行失败、1 个执行器崩溃，全部在一次重试后完成。[调度与恢复机制](https://github.com/chenyeDestroyer/MediaHarness/blob/main/JOBS.md) · [复现测试](https://github.com/chenyeDestroyer/MediaHarness/blob/main/bench_scheduler.py)
+### [Muelsyse Pet](https://github.com/chenyeDestroyer/muelsyse-pet)｜多 Agent 学习陪伴桌宠
+
+**技术栈**　Python、LangGraph、Deep Agents、MCP、MySQL、Qt WebEngine、Harbor
+
+面向跨会话学习场景，支持课程资料管理、学习计划制定、练习生成、作答批改和错题复习。通过分层记忆和任务记录保留学习进度，后续对话可继续使用已有资料和作答记录。
+
+- **多 Agent 协作**　主 Agent 拆分学习任务，确定子任务依赖和工具权限。专业 Agent 按职责检索资料、出题和批改，通过任务交接记录传递原文、作答片段及执行结果。
+- **上下文与资料定位**　结合当前附件、任务引用、历史对话及目录元数据筛选候选资料。用户按序号追问时，先解析上一轮回复中的编号，再核对当前目录，避免检索顺序变化导致引用错位。
+- **评测与离线策略优化**　基于 Harbor 设计 25 道短任务和 25 道长任务的单、多 Agent 配对评测。另开发离线 RSI Harness，根据排序错例调整标题、标签等字段权重。使用 8 道合成开发题搜索策略，在另外 **8 道留出题中，首位命中由 3 道增至 5 道**。候选权重仅写入实验报告。
+
+[任务交接](https://github.com/chenyeDestroyer/muelsyse-pet/blob/main/agent_core/task_handoff.py) · [Harbor 评测方案](https://github.com/chenyeDestroyer/muelsyse-pet/blob/main/learning_eval/PAIRED_HARBOR.md) · [RSI 实验记录](https://github.com/chenyeDestroyer/muelsyse-pet/blob/main/learning_eval/CATALOG_RSI.md)
+
+### [MediaHarness](https://github.com/chenyeDestroyer/MediaHarness)｜多模态创作与任务调度平台
+
+**技术栈**　Python、FastAPI、Deep Agents、SQLite、FFmpeg、GPT-SoVITS
+
+面向音视频创作场景，支持素材分析、旁白与镜头编排、时间线检查及本地语音模型训练。将交互式编辑与耗时的推理、训练任务分开调度，支持查询进度、取消任务和恢复执行。
+
+- **工具调用与写入防重**　以会话、对话轮次和工具调用编号识别重复请求。相同参数的写入请求复用已有回执，参数冲突时拒绝执行。只读查询遇到临时连接故障时按退避策略重试。
+- **任务调度与恢复**　基于 SQLite 持久化任务队列，分别管理 CPU、GPU 执行槽。台本工作流按节点依赖组织逐句生成和音频合成，通过检查点记录已完成步骤。
+- **故障注入测试**　在本机调度 100 个模拟任务，覆盖排队取消、运行中取消、首次执行失败和执行器崩溃。**98 个任务完成，2 个按计划取消**。其中 10 个首次执行失败的任务和 1 个执行器崩溃时中断的任务均在一次重试后完成。
+
+[工作流设计](https://github.com/chenyeDestroyer/MediaHarness/blob/main/docs/ARCHITECTURE.md) · [工具调用测试](https://github.com/chenyeDestroyer/MediaHarness/blob/main/test_boundary.py) · [调度基准脚本](https://github.com/chenyeDestroyer/MediaHarness/blob/main/bench_scheduler.py)
 
 ## Java 后端项目
 
-### [声绘 Sonora Studio](https://github.com/chenyeDestroyer/sonora-studio) · 限量抢购与创作积分交易
+### [声绘 Sonora Studio](https://github.com/chenyeDestroyer/sonora-studio)｜多模态创作与积分交易平台
 
-用户抢购积分包，再用积分生成插画和配音。我用 Redis Lua 原子校验资格并预扣名额，通过 RocketMQ 事务消息异步建单，MySQL 条件扣减和联合唯一索引分别防止超卖与重复下单。超时关单时，库存恢复和补偿事件在同一事务里提交。单机 JMeter 压测用 **48 个线程模拟 5,000 名独立用户**，下单接口受理吞吐为 **123.89 QPS，P99 为 606 ms**。压测结束时 MySQL 只建了 1,178 单，约 54 秒后完成对账，最终是 5,000 名买家、5,000 笔待支付订单，Redis 和 MySQL 剩余库存均为 0。[订单逻辑](https://github.com/chenyeDestroyer/sonora-studio/blob/main/src/main/java/studio/commerce/OrderLedger.java) · [压测脚本](https://github.com/chenyeDestroyer/sonora-studio/blob/main/acceptance/bench.py)
+**技术栈**　Java、Spring Boot、MySQL、Redis、Lua、RocketMQ、Caffeine、XXL-JOB、JMeter
+
+面向个人创作者，支持限量积分包抢购、模拟支付及积分消费。用户可选择模板和模型生成海报或中文配音，系统按作品管理积分扣减、任务执行与失败退款。
+
+- **热点查询与缓存一致性**　使用 Caffeine 和 Redis 构建二级缓存，通过更新通知清理各实例的本地缓存，使用 Lua 校验回填版本。单机 JMeter 48 线程查询同一活动时，相较 Redis 单层缓存，**平均响应时间由 44.62 ms 降至 0.94 ms**。
+- **并发抢购与订单防重**　Redis Lua 原子校验购买资格并预扣名额，RocketMQ 事务消息驱动异步建单。MySQL 按剩余库存条件扣减，通过用户与活动联合唯一索引防止重复下单。
+- **超时关单与库存补偿**　通过延迟消息触发关单，XXL-JOB 定时补扫逾期订单。支付与关单均校验订单状态和截止时间，库存恢复与补偿事件在同一事务内提交，Redis 按原请求号去重。
+- **压测与对账**　单机 JMeter 48 线程模拟 5,000 名独立用户抢购，下单接口受理吞吐为 **123.89 QPS，P95 为 508 ms**。压测结束时已建单 1,178 笔，约 54 秒后完成对账，最终生成 5,000 笔待支付订单，对应 5,000 名买家，MySQL 与 Redis 剩余库存均为 0。
+
+[缓存实现](https://github.com/chenyeDestroyer/sonora-studio/blob/main/src/main/java/studio/catalog/Catalog.java) · [订单事务](https://github.com/chenyeDestroyer/sonora-studio/blob/main/src/main/java/studio/commerce/OrderLedger.java) · [压测脚本](https://github.com/chenyeDestroyer/sonora-studio/blob/main/acceptance/bench.py)
